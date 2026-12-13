@@ -2,8 +2,8 @@
 # build with artifact verification, and tarball completeness on every push
 # and pull request — before any publish.
 #
-# Node 22 (the engines lower bound ^22.19.0) covers the supported floor;
-# the publish workflow pins Node 24 for the OIDC requirement instead.
+# Node 24 (the engines lower bound ^24.22.3) covers the supported floor and is
+# also what DSH 0.3 requires; the publish workflow pins the same major.
 
 name: ci
 
@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies

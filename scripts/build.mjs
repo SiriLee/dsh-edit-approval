@@ -33,9 +33,19 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'))
 
 /**
- * The browser module table the shell freezes and shares into every dynamic
- * bundle (`PLATFORM_MODULES`) — used AS the client bundle's externals list, not
- * intersected with a hand-written subset.
+ * The shared browser baseline every dynamic Client bundle resolves from the
+ * module table without declaring it — used AS the client bundle's externals
+ * list, not intersected with a hand-written subset.
+ *
+ * DSH 0.3.0 assembles this baseline from three sources instead of one frozen
+ * table (see `@deepseek-ai/dsh-client-modules` → "Sharing modules"):
+ *
+ *   - the shell's static table: `@deepseek-ai/cordis`, `zod`,
+ *     `@deepseek-ai/dsh-client-store`;
+ *   - the module ids the `immediately` row `@deepseek-ai/dsh-client-ui-react`
+ *     provides: React, React DOM and TanStack Virtual;
+ *   - the `immediately` dynamic package rows `ui-slots`, `ui-primitives` and
+ *     `ui-dockkit`, each registering its own package id.
  *
  * A subset has a silent failure mode: esbuild INLINES any platform module that
  * is not external, so dropping an entry leaves no `require("react")` behind to
@@ -44,14 +54,11 @@ const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'))
  * emits a require only for what is actually imported) and removes the drift.
  *
  * Kept as a literal list because this package builds OUTSIDE the harness repo;
- * re-read it from the harness source on every DSH line bump —
- * `packages/client/web/src/platform.ts` — or, without a checkout, from the
- * shipped shell bundle:
- *
- *   F=$(dirname "$(node -p "require.resolve('@deepseek-ai/dsh-web-frontend/package.json')")")
- *   grep -ho 'function [A-Za-z_$][A-Za-z0-9_$]*(){return{react:[^}]*}}' "$F"/dist/assets/index-*.js
- *
- * (The extracting function's name is a minifier artifact — never pin it.)
+ * re-read it from the matching harness tag on every DSH line bump —
+ * `packages/client/web/src/platform.ts` — together with the Web composition's
+ * `ui-react` / `ui-slots` / `ui-primitives` / `ui-dockkit` rows
+ * (`@deepseek-ai/dsh-web-app`'s `cordis.patch.yml`). This list matches
+ * `dsh-v0.3.0-rc.1`.
  */
 const PLATFORM_MODULES = [
   'react',
@@ -59,6 +66,8 @@ const PLATFORM_MODULES = [
   'react-dom',
   'react-dom/client',
   '@deepseek-ai/cordis',
+  'zod',
+  '@tanstack/react-virtual',
   '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',
@@ -216,12 +225,12 @@ for (const specifier of specifiersOf(host)) {
 check('host bundle kept no relative import', !specifiersOf(host).some(s => s.startsWith('.')))
 
 // 4. Every module the client bundle requires at runtime must come from the
-//    shell's frozen table — anything else cannot resolve in the page.
+//    shared baseline — anything else cannot resolve in the page.
 for (const specifier of specifiersOf(clientBody)) {
   check(`client bundle requires only platform modules (saw ${specifier})`, PLATFORM_MODULES.includes(specifier))
 }
 // 4b. Every bare module the client SOURCES import in a value position must be a
-//     platform module too — the guard for a package the new DSH line removed.
+//     baseline module too — the guard for a package the new DSH line removed.
 for (const specifier of await clientValueImports()) {
   check(`client source import ${specifier} is a platform module`, PLATFORM_MODULES.includes(specifier))
 }

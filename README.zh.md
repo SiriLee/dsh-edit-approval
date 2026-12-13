@@ -112,7 +112,7 @@ dsh plugin --profile web add dsh-edit-approval
 
 `str_replace_editor` 默认不被拦截——它自 DSH 0.1.3 起不再是默认工具。针对它的 guard 分支仍然随包发布并有单测；把 `str_replace_editor` 加进 `editTools` 即可启用。
 
-> **从 0.3.x 升级。** `edit-approval` 与 `bash-approval` 两个设置命名空间已不存在，键名改为上面的扁平字段。DSH 的设置服务会把旧 `settings.yaml` 的 section 导入**同名**条目，而这两个旧名字都不是 profile 条目 id，因此**不会迁移**。若你此前开着命令审批，请在 profile patch 里写上 `bashEnabled: true`（或在该面板拨一次）。
+> **从 `dsh-edit-approval` 0.3.x 升级。** `edit-approval` 与 `bash-approval` 两个设置命名空间已不存在，键名改为上面的扁平字段。DSH 的设置服务会把旧 `settings.yaml` 的 section 导入**同名**条目，而这两个旧名字都不是 profile 条目 id，因此**不会迁移**。若你此前开着命令审批，请在 profile patch 里写上 `bashEnabled: true`（或在该面板拨一次）。
 
 ## 明确不做的事
 
@@ -126,11 +126,12 @@ dsh plugin --profile web add dsh-edit-approval
 
 ## 兼容性
 
-- Node.js `^22.19.0 || >=24.0.0`。
+- Node.js `^24.22.3 || >=26.13.1`——与 DSH `0.3.0` 自身的下界一致。
 - DeepSeek Harness web profile（`dsh --profile web`）；`@deepseek-ai/*` 由 harness 在运行时解析，本包不会自行拉取。
-- **仅支持 DSH `0.2` 这一条线**——验证目标是 `0.2.2-rc.2`，也是本次发布 `devDependencies` 钉住的版本。边界声明了两次，且是同一个有上界的范围：每个 `@deepseek-ai/dsh-*` peer 一次，`engines.dsh = "^0.2.0-rc.1"` 再一次。第二份很关键——自 DSH 0.2.2 起，启动闸对自带的 `engines.dsh` **单独裁决**并忽略所有 peer，所以那里若只写 `>=` 下界，`0.3.0` 就会被放行。本插件一次只追一条线：`0.2.x` 放行，而 `0.1.7-rc.2` 与 `0.3.0-rc.1` 会在启动时**被跳过并给出诊断**，而不是加载成半坏状态。
+- **仅支持 DSH `0.3` 这一条线**——验证目标是 `0.3.0-rc.1`，也是本次发布 `devDependencies` 钉住的版本。边界声明了两次，且是同一个有上界的范围：每个 `@deepseek-ai/dsh-*` peer 一次，`engines.dsh = "^0.3.0-rc.1"` 再一次。第二份很关键——自 DSH 0.2.2 起，启动闸对自带的 `engines.dsh` **单独裁决**并忽略所有 peer，所以那里若只写 `>=` 下界，`0.4.0` 及其以上都会被放行。本插件一次只追一条线：`0.3.0-rc.1` 及其后的 `0.3.x` 放行，而 `0.3.0-alpha.1`、整条 `0.2` 线与 `0.4.0` 会在启动时**被跳过并给出诊断**，而不是加载成半坏状态。
+- React 19。客户端半是浏览器 bundle，其 React/JSX 运行时来自 harness 的共享模块表（`0.3.0` 起由 `ui-react` 行提供）；插件不携带自己的 React 副本。
 - `node scripts/check-dsh-version.mjs` 盯发布节奏：校验声明自洽（各 harness peer 同一元组、engine floor 同步），并在 DSH 发布了声明窗口之上的版本时报告。
-- **为什么是单线。** DSH 0.1.7 把本插件两扇门共用的设置命名空间注册表换成了"每个 profile 条目一个 live `Config`"，同时删除了浏览器侧 `dsh-client-runtime` 包与 `settingsScope` 服务。旧模型没有 1:1 后继，因此同时兼容更早的线意味着维护两套设置模型、两条客户端写路径与两种会话读取形状。逐 seam 的完整记录（包括哪些失效是静默的）见 [docs/compat/0.1.7-audit.md](docs/compat/0.1.7-audit.md)。
+- **为什么是单线。** DSH 0.1.7 把本插件两扇门共用的设置命名空间注册表换成了"每个 profile 条目一个 live `Config`"，同时删除了浏览器侧 `dsh-client-runtime` 包与 `settingsScope` 服务。旧模型没有 1:1 后继，因此同时兼容更早的线意味着维护两套设置模型、两条客户端写路径与两种会话读取形状。逐 seam 的完整记录（包括哪些失效是静默的，以及 `0.2 → 0.3` 的差异）见 [docs/compat/0.3.0-audit.md](docs/compat/0.3.0-audit.md)。
 - 注册的工具名是 `str_replace_editor`（下划线），与 npm 包名 `@deepseek-ai/dsh-tool-str-replace-editor` 不同。
 
 > [!WARNING]

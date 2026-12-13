@@ -6,16 +6,16 @@
 **single** peer tuple plus an engine floor:
 
 ```jsonc
-"engines": { "node": "^22.19.0 || >=24.0.0", "dsh": "^0.2.0-rc.1" },
+"engines": { "node": "^24.22.3 || >=26.13.1", "dsh": "^0.3.0-rc.1" },
 "peerDependencies": {
-  "@deepseek-ai/dsh-tools": "^0.2.0-rc.1",
+  "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
   // … every harness package, the same tuple
 }
 ```
 
 Two semver rule sets make this harder to reason about than it looks, so keep both
 in mind when moving lines (the full explanation is in
-[`../compat/0.2.0-audit.md`](../compat/0.2.0-audit.md) §1 and §3.2):
+[`../compat/0.3.0-audit.md`](../compat/0.3.0-audit.md) §1 and §3.2):
 
 - **npm** only matches a prerelease candidate when the range carries a comparator
   on the *same* `[major, minor, patch]` tuple — so npm would need a new `||` term
@@ -60,7 +60,7 @@ and the published body cannot drift. Keep the note **bilingual** (English, then
 
 A note must state, at minimum: the **supported DSH range** and the version it was
 verified against, any breaking change with its migration, what was verified
-machine-side, and the deliberate boundaries. `0.4.0` is the worked example.
+machine-side, and the deliberate boundaries. `0.6.0` is the worked example.
 
 `npm version` rewrites `package.json` and creates the tag; the workflow then
 verifies the tag matches `package.json`, runs the same gate, publishes through
@@ -77,8 +77,9 @@ gate on every push and pull request.
 Use `minor` for a change to the configuration surface or the published exports;
 this plugin is `0.x`, so those are the breaking axis. `0.4.0` was the DSH
 `0.1.7`-line adaptation, which removed two settings namespaces and renamed every
-configuration key; `0.5.0` moved to the `0.2.0` line, which drops `0.1.7` users
-and is a manifest-only roll otherwise.
+configuration key; `0.5.0` moved to the `0.2.0` line, which drops `0.1.7` users;
+`0.6.0` moved to the `0.3.0` line, which drops `0.2` users and is a
+manifest/build-environment roll for this plugin.
 
 > Local note: in a sandbox where the default npm cache is not writable,
 > `npm pack --dry-run` fails with `EROFS`. Point it at a writable cache —
@@ -92,11 +93,11 @@ Two kinds of move, and they cost very different amounts:
 - A **same-tuple prerelease roll** (`rc.1 → rc.2`) needs nothing but the
   `devDependencies` pin — the caret already covers it, and the gate does not even
   notice.
-- A **minor crossing** (`0.1.7 → 0.2.0`) is **refused by the admission gate**
+- A **minor crossing** (`0.2.2 → 0.3.0`) is **refused by the admission gate**
   until the peer tuples are replaced, because a caret's desugared upper bound is
   `<next-minor>-0`, which excludes the next minor's own prereleases. The bundle is
   skipped with a diagnostic rather than half-loaded, so the failure is loud. The
-  full mechanism is in [`compat/0.2.0-audit.md`](../compat/0.2.0-audit.md) §3.2.
+  full mechanism is in [`compat/0.3.0-audit.md`](../compat/0.3.0-audit.md) §3.4.
 
 Do these in order; each one turns a silent failure mode into a loud one.
 
@@ -106,13 +107,17 @@ Do these in order; each one turns a silent failure mode into a loud one.
    git -C ../oss/deepseek-harness diff --numstat dsh-v<old>..dsh-v<new> -- \
      packages/core/tools/src/index.ts \
      packages/settings/settings/src/index.ts \
-     packages/client/ui-approval/src/client/ApprovalPanel.tsx \
+     packages/interaction/commands/src/index.ts \
+     packages/interaction/user-approval/src \
+     packages/client/ui-approval/src/client \
      packages/client/ui-plugin-manager/src/client/slot-contract.ts \
      packages/client/ui-settings/src/client/config-form.ts \
      packages/client/web/src/platform.ts \
-     packages/interaction/commands/src/index.ts
+     packages/client/locale/src/client
    ```
-   Empty output means a manifest-only roll. `0.1.7-rc.2 → 0.2.0-rc.1` was one.
+   Empty output means a manifest-only roll. `0.1.7-rc.2 → 0.2.0-rc.1` was one;
+   `0.2.2-rc.2 → 0.3.0-rc.1` was not empty in the client files, but nothing the
+   plugin reads changed (§3.4 of the audit).
 2. **Replace the peer tuples** with `^<new-floor>`, one per harness package, and
    set `engines.dsh` to the same BOUNDED range, under the standard npm `engines` field,
    which is where the upstream manifest type (`DshEnginesManifest`) names it.
@@ -121,15 +126,15 @@ Do these in order; each one turns a silent failure mode into a loud one.
 3. **Bump the pinned devDependencies** to the new line's exact versions and
    reinstall. Until this is done, `tsc` type-checks against the *old* surface and
    cannot see a removal. Expect new compile errors; read them.
-4. **Re-read the shell's frozen module table.**
-   `packages/client/web/src/platform.ts` in the harness repo, or, without a
-   checkout:
-   ```sh
-   F=$(dirname "$(node -p "require.resolve('@deepseek-ai/dsh-web-frontend/package.json')")")
-   grep -ho 'function [A-Za-z_$][A-Za-z0-9_$]*(){return{react:[^}]*}}' "$F"/dist/assets/index-*.js
-   ```
-   Update `PLATFORM_MODULES` in `scripts/build.mjs` if it changed. The extracting
-   function's name is a minifier artifact — never pin it.
+4. **Re-read the shared browser baseline, including who supplies it.**
+   `packages/client/web/src/platform.ts` at the matching tag lists the baseline
+   specifiers; the *suppliers* are the shell's static table (`cordis`, `zod`,
+   `client-store`), the `provides` of the `immediately` row `ui-react` (React,
+   React DOM, TanStack Virtual), and the `immediately` rows `ui-slots`,
+   `ui-primitives`, `ui-dockkit` (see `@deepseek-ai/dsh-client-modules` → "Sharing
+   modules"). Update `PLATFORM_MODULES` in `scripts/build.mjs` if either list
+   changed. The shell bundle no longer exposes one greppable frozen-table
+   literal, so do not script against its minified form.
 5. **Re-check the settings model.** The volatile/ordinary split, the entry id the
    write path keys on, and the config-page policy (`configure({ auto: false })`)
    are `0.1.7`-era shapes. `tests/config.spec.ts` and `verify-host` pin them; if

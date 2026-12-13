@@ -1,6 +1,6 @@
 {
   "name": "dsh-edit-approval",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Edit and command approval with a line diff · 文件修改与命令执行审批，附行级 diff",
   "keywords": [
     "dsh",
@@ -44,8 +44,8 @@
     "locale/*.json"
   ],
   "engines": {
-    "node": "^22.19.0 || >=24.0.0",
-    "dsh": "^0.2.0-rc.1"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -73,17 +73,17 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-client-locale": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-commands": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-fs": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-settings": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.2.0-rc.1",
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-client-locale": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-commands": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-fs": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-settings": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.20.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -121,26 +121,27 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-store": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-commands": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-fs": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-settings": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.2",
-    "@deepseek-ai/schemastery": "3.19.0",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/cosmokit": "1.10.0",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-store": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-commands": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-settings": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "3.20.0",
     "@types/node": "^24.0.0",
-    "@types/react": "^18.3.31",
-    "@types/react-dom": "^18.3.7",
+    "@types/react": "~19.3.2",
+    "@types/react-dom": "~19.3.0",
     "diff": "^9.0.0",
     "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   }

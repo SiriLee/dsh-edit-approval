@@ -52,7 +52,9 @@ describe('manifest identity', () => {
   })
 
   it('supports the Node majors the plugin targets', () => {
-    expect(pkg.engines?.node).toBe('^22.19.0 || >=24.0.0')
+    // DSH 0.3 requires Node.js 24.22.3+ (or 26.13.1+); the plugin cannot run
+    // inside a runtime the harness itself refuses, so it declares the same floor.
+    expect(pkg.engines?.node).toBe('^24.22.3 || >=26.13.1')
   })
 
   it('publishes publicly and declares no runtime dependency', () => {

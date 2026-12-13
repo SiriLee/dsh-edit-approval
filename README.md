@@ -112,7 +112,7 @@ A switch moved back to its schema default is **cleared** rather than pinned, so 
 
 `str_replace_editor` is not intercepted by default — it stopped being a default DSH tool in 0.1.3. The guard branches for it are still shipped and tested; add `str_replace_editor` to `editTools` to gate it.
 
-> **Upgrading from 0.3.x.** The `edit-approval` and `bash-approval` settings namespaces are gone, and their keys are renamed to the flat fields above. DSH's settings service imports a legacy `settings.yaml` section into the entry of the **same name**, and neither old name is a profile entry id, so those sections do **not** migrate. Restate `bashEnabled: true` in the profile patch (or flip the switch once) to keep a prior command-approval preference.
+> **Upgrading from `dsh-edit-approval` 0.3.x.** The `edit-approval` and `bash-approval` settings namespaces are gone, and their keys are renamed to the flat fields above. DSH's settings service imports a legacy `settings.yaml` section into the entry of the **same name**, and neither old name is a profile entry id, so those sections do **not** migrate. Restate `bashEnabled: true` in the profile patch (or flip the switch once) to keep a prior command-approval preference.
 
 ## What it deliberately does NOT do
 
@@ -126,11 +126,12 @@ A switch moved back to its schema default is **cleared** rather than pinned, so 
 
 ## Compatibility
 
-- Node.js `^22.19.0 || >=24.0.0`.
+- Node.js `^24.22.3 || >=26.13.1` — the floor DSH `0.3.0` itself requires.
 - DeepSeek Harness web profile (`dsh --profile web`); `@deepseek-ai/*` packages are resolved by the harness at runtime, never fetched by this package.
-- **The DSH `0.2` line only** — verified against `0.2.2-rc.2`, the version this release pins in `devDependencies`. The boundary is declared twice, as the same bounded range: once per `@deepseek-ai/dsh-*` peer and once in `engines.dsh = "^0.2.0-rc.1"`. That second copy matters — since DSH 0.2.2 the startup gate reads an own `engines.dsh` **alone** and ignores every peer, so a bare `>=` floor there would have admitted `0.3.0`. The plugin tracks one line at a time: `0.2.x` is admitted, while `0.1.7-rc.2` and `0.3.0-rc.1` are skipped at startup with a diagnostic instead of loading the bundle into a half-broken state.
+- **The DSH `0.3` line only** — verified against `0.3.0-rc.1`, the version this release pins in `devDependencies`. The boundary is declared twice, as the same bounded range: once per `@deepseek-ai/dsh-*` peer and once in `engines.dsh = "^0.3.0-rc.1"`. That second copy matters — since DSH 0.2.2 the startup gate reads an own `engines.dsh` **alone** and ignores every peer, so a bare `>=` floor there would have admitted `0.4.0` and everything above it. The plugin tracks one line at a time: `0.3.0-rc.1` and later `0.3.x` releases are admitted, while `0.3.0-alpha.1`, the whole `0.2` line and `0.4.0` are skipped at startup with a diagnostic instead of loading the bundle into a half-broken state.
+- React 19. The client half is a browser bundle whose React/JSX runtime comes from the harness's shared module table (`0.3.0` moved it to the `ui-react` row); the plugin ships no React copy.
 - `node scripts/check-dsh-version.mjs` watches the release cadence: it verifies the declaration is internally consistent (one tuple across every harness peer, engine floor in sync) and reports when DSH publishes above the declared window.
-- **Why one line.** DSH 0.1.7 replaced the settings-namespace registry this plugin used for both features with one live `Config` per profile entry, and removed the browser `dsh-client-runtime` package and the `settingsScope` service. There is no 1:1 successor for the old model, so keeping an older line as well would mean maintaining two settings models, two client write paths and two session-read shapes. The full seam-by-seam record — including which failures were silent — is in [docs/compat/0.1.7-audit.md](docs/compat/0.1.7-audit.md).
+- **Why one line.** DSH 0.1.7 replaced the settings-namespace registry this plugin used for both features with one live `Config` per profile entry, and removed the browser `dsh-client-runtime` package and the `settingsScope` service. There is no 1:1 successor for the old model, so keeping an older line as well would mean maintaining two settings models, two client write paths and two session-read shapes. The full seam-by-seam record — including which failures were silent and the `0.2 → 0.3` delta — is in [docs/compat/0.3.0-audit.md](docs/compat/0.3.0-audit.md).
 - The registered tool name is `str_replace_editor` (underscores), distinct from the npm package name `@deepseek-ai/dsh-tool-str-replace-editor`.
 
 > [!WARNING]
