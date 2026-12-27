@@ -11,8 +11,8 @@
  * plugin's two settings namespaces into one entry.
  *
  * The switch field spec clears rather than pins when the draft lands back on the
- * schema default, so the page and the `/approval-*` commands leave the document
- * in the same shape (see `booleanSwitchField`).
+ * schema default, so the document only keeps values the user actually changed
+ * (see `booleanSwitchField`).
  *
  * @module dsh-edit-approval/client/settings-card
  */
@@ -69,10 +69,8 @@ export const CARD_STYLE = [
  *
  * The host resolves an `unset` against the composition layer, so the field
  * re-inherits the schema default and the profile patch keeps only what the user
- * actually changed. That is the same rule the `/approval-*` commands apply, so
- * the page and the commands cannot leave the document in two different shapes —
- * pinning today's default would also silently opt the user out of a later
- * default change.
+ * actually changed — pinning today's default would also silently opt the user
+ * out of a later default change.
  *
  * @param field - the document field name.
  * @param fallback - the schema default the clear applies at.

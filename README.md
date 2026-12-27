@@ -1,175 +1,66 @@
 # dsh-edit-approval
 
-Ask-before-act approval for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): **every `write` / `edit` call asks before the file is touched — a red/green line-level diff, approve once or reject — and every `bash` command asks before it runs**, each with its own master switch on the plugin's own page under **Plugins** in the sidebar.
+为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 提供**先询问后执行**的审批：`write` / `edit` 落盘前弹出红绿行级 diff，`bash` 命令执行前弹出审批面板。编辑与命令两扇门各有总开关，位于侧栏「插件」面板里本插件的页面上。
 
-[![npm version](https://img.shields.io/npm/v/dsh-edit-approval.svg)](https://www.npmjs.com/package/dsh-edit-approval)
-[![npm license](https://img.shields.io/npm/l/dsh-edit-approval.svg)](https://github.com/SiriLee/dsh-edit-approval/blob/main/LICENSE)
+> **兼容性：本项目不声明 DSH 适配范围。** 不写 `engines.dsh`，也不声明 `@deepseek-ai/dsh-*` peer 依赖，因此任何 DSH 版本都会默认准入。实际只在 **DSH `0.4.0-rc.1`** 上验证过；其他版本可能静默失效。请自行 pin 住可用的 DSH 版本，升级 DSH 后先实测再用。
 
-> English | [中文](README.zh.md)
-
-A deliberately focused plugin with **two mirror-symmetric approval gates** — edits and commands — so the agent can never modify files or run commands without your say-so.
-
-| Gate | Intercepts | Default | Panel |
-| --- | --- | --- | --- |
-| **Edit approval** | `write` / `edit` (`str_replace_editor` on request) | On | Red/green line-level diff — approve once or reject |
-| **Bash approval** | `bash` | Off | Description headline + native command row |
-
-Both gates ride the harness's own `serviceAsk` seam: the plugin returns `{ kind: 'ask', reason }` from `tools/pre-execute`, the harness routes it into the web approval panel — **zero UI changes in the host** — `allowed-once` proceeds, `rejected` denies the call, and under the `never` policy the plugin delegates so full-access sessions keep working.
-
-## Preview
-
-Every write-family call shows the red/green diff panel; after you enable command approval, every command shows a panel whose white headline is the agent's description and whose grey row is the raw command text. Both master switches live on this bundle's page in the sidebar's **Plugins** panel, staged through the harness's own form (captured on v0.4.0).
-
-<table>
-  <tr>
-    <td align="center"><img src="assets/screenshots/edit-approval-panel.png" width="440" alt="Edit approval panel: red/green line-level diff"><br><sub>Edit approval panel — red/green line diff</sub></td>
-    <td align="center"><img src="assets/screenshots/bash-approval-panel.png" width="440" alt="Bash approval panel: description headline and command row"><br><sub>Bash approval panel — description + command</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="assets/screenshots/bundle-config-card.png" width="440" alt="The plugin's page under Plugins in the sidebar: Edit approval and Command approval switches plus Save"><br><sub>Master switches on the bundle's page in the sidebar's Plugins panel</sub></td>
-    <td align="center"><img src="assets/screenshots/approval-commands.png" width="440" alt="/approval-edit and /approval-bash slash commands"><br><sub>/approval-edit and /approval-bash commands</sub></td>
-  </tr>
-</table>
-
-## Install
+## 安装
 
 ```sh
 dsh plugin --profile web add dsh-edit-approval
 ```
 
-Restart `dsh web` (`--profile web`) after installing.
+装完重启 `dsh web`（`--profile web`）生效。本地 checkout 可用 `dsh plugin --profile web add /path/to/dsh-edit-approval`。
 
-For contributors: install from a local checkout or a pinned commit — `dsh plugin --profile web add /path/to/dsh-edit-approval` or `dsh plugin --profile web add github:SiriLee/dsh-edit-approval#<sha>` — or from an offline tarball (`npm pack` then `dsh plugin --profile web add ./dsh-edit-approval-<version>.tgz`). A git install fails on first run until you add an `allowBuilds` key to the profile's `pnpm-workspace.yaml` (pnpm blocks git dependencies from running build scripts); after that it runs the plugin's `prepare` and installs it. `npm pack` also runs `prepare`, so a tarball always carries a prebuilt `lib/` (with `.d.ts`) and the `LICENSE`.
+## 行为
 
-## Usage
+- **编辑审批（默认开）**：拦截 `write` / `edit`，读取当前文件并按工具语义重建拟写入内容，用 jsdiff 生成与 harness 结果卡片同源的行级 diff，经 `tools/pre-execute` 返回 `{ kind: 'ask', reason }`。审批面板由浏览器半增强为红绿逐行显示，长 diff 可折叠，审批结束后焦点回到输入框。
+- **命令审批（默认关）**：拦截 `bash`，面板显示 agent 的描述与原生命令行。空白归一化后的前缀命中 `bashAllow` 时放行；沙箱提权调用（带 `sandbox_permissions` + `justification`）交给沙箱自己的审批，不重复询问。
+- **会话策略**：`never`（全权会话）下两扇门都经 `next()` 委托，不产生会被自动拒绝的 `ask`。
+- 审批面板的 HTML 形状：客户端半依赖 `[data-approval-key]` / `[data-approval-scroll]` 与按内容定位的 headline，这**不是** DSH 的对外契约，DSH 改动 UI 时可能静默失效。
+- `str_replace_editor` 默认不拦截（自 DSH 0.1.3 起不是默认工具）；加进 `editTools` 即可启用。
 
-1. **Edit approval is on by default.** Any `write` / `edit` call asks before the file is touched. The panel shows only the changed lines — removals red, additions green — with a right-aligned `NN|` line-number gutter and a `…` ellipsis marking skipped context and hunk gaps.
-2. **Approve once or reject.** `allowed-once` lets the call proceed; `rejected` denies it and reports back to the model.
-3. **Command approval is off by default** — enable it on the plugin's card or with the command below. The panel's white headline is the description (e.g. `bash · push to remote`); the grey row below is the raw command text, rendered natively by the harness.
-4. **Command-line entry:** `/approval-edit on|off|status` and `/approval-bash on|off|status` — the same document the Plugins panel edits, so the two cannot disagree.
-5. **Allow-list (config file):** `bashAllow` holds command prefixes that always pass. Matching is whitespace-normalized (`git  push` hits `git push`) so a bypass via extra spaces fails. There is deliberately no UI for it yet.
+## 配置
 
-## How it works
-
-The plugin listens on the `tools/pre-execute` waterfall (the seam the harness runs before a tool executes) and dispatches to one of two gates by tool name — edits win on overlap.
-
-### 1. Edit approval
-
-For each intercepted write-family call it:
-
-1. **Resolves the target** through `ctx.fs`, using the session cwd exactly as the fs tools spell it (DSH 0.1.7 no longer canonicalizes a parent-traversing cwd, so neither does this preview).
-2. **Reads the current content** and reconstructs the proposed content from the tool's arguments, mirroring each tool's semantics: `write` — full text; `edit` — single unique replace (or `replace_all`); `str_replace_editor` — `str_replace` unique replace, `insert` line insertion, `create` uses `file_text`.
-3. **Computes a line-level diff** with jsdiff's `structuredPatch` (Myers) — the same reference implementation and the same 3-line context window the harness's write/edit result cards use — so the approval preview and the post-approval result card derive from the same algorithm, and a one-line edit in a large file stays a one-line diff.
-4. **Returns `{ kind: 'ask', reason }`** with a header line (`tool · file (op): N insertions, M deletions`) plus the diff text. The harness's `serviceAsk` routes it through `ctx.approval` into the web approval panel.
-
-### 2. Bash approval
-
-A pure decision, **no fs involved** — it never reads or writes anything:
-
-- Passes when the gate is disabled, the tool is not in `bashTools`, the command is blank, or the call is a **sandbox escalation** (`sandbox_permissions` + `justification` — those carry their own approval and must not double-prompt).
-- **Allow-list first**: a whitespace-normalized prefix match passes without asking.
-- Otherwise returns `{ kind: 'ask', reason }` with a single-line headline — `bash · <description>` (or just `bash` when the description is blank). The command text is **not** embedded in the reason: the harness renders it natively in the panel's command row, so nothing is duplicated.
-
-### 3. Shared policy handling
-
-The session approval policy (`ask` / `never`) keeps applying. Under `never` (e.g. `danger-full-access`), every `ask` this plugin emits would be deterministically rejected by the approval service, silently breaking every edit and command in a full-access session — so both gates delegate via `next()` and let the sandbox enforce. The plugin never expands access or changes the sandbox mode.
-
-### 4. The approval panel
-
-The browser half (`dsh.client`) enhances panels as they appear (a per-animation-frame `MutationObserver`, all side effects inside a single `ctx.effect` torn down on unload / HMR):
-
-- **Edit panels** are rebuilt from the plain-text headline into only the changed rows — removals red, additions green, right-aligned `NN|` gutter — plus a `white-space: pre-wrap` compensation and a collapse button on multi-line diffs.
-- **Command panels** are left harness-native: a `dsh-ea-kind-command` marker only, no restyling, no rebuild — the white description headline and grey command row are exactly what the harness renders.
-
-## Configuration
-
-The plugin's whole configuration is **one profile entry** — the `dsh-edit-approval` row its bundle patch inserts — layered as **schema defaults < row config < persisted user layer**. The patch ships no config on purpose: the schema defaults in `src/index.ts` are the single source of truth, so a profile patch restates only the keys it changes:
+本插件的配置是 profile 里的一个条目（bundle patch 插入的 `dsh-edit-approval` 行）。两个总开关是 `.volatile()` 字段，可在插件页面上实时切换；其余字段写进 profile 的 `cordis.patch.yml`，在条目加载时读取：
 
 ```yaml
-# profile's cordis.patch.yml
+# profile 的 cordis.patch.yml
 - id: dsh-edit-approval
   name: dsh-edit-approval
   config:
-    editMinDiffLines: 2
-    editIncludeCreate: false
+    editEnabled: false
     bashEnabled: true
+    editMinDiffLines: 2
+    bashAllow:
+      - git status
 ```
 
-| Key | Default | Where | Description |
+| 键 | 默认 | 位置 | 说明 |
 | --- | --- | --- | --- |
-| `editEnabled` | `true` | Plugins panel | Master switch for edit approval |
-| `bashEnabled` | `false` | Plugins panel | Master switch for command approval |
-| `editTools` | `['write','edit']` | profile file | Intercepted write-family tool names |
-| `editMinDiffLines` | `0` | profile file | Ask only when the change touches **at least** this many lines; smaller changes pass silently |
-| `editIncludeCreate` | `true` | profile file | Whether creating a new file asks for approval |
-| `editIncludeDelete` | `true` | profile file | Whether clearing/emptying a file asks for approval |
-| `bashTools` | `['bash']` | profile file | Intercepted command-tool names |
-| `bashAllow` | `[]` | profile file | Command prefixes that always pass (whitespace-normalized) |
+| `editEnabled` | `true` | 插件页面 | 编辑审批总开关 |
+| `bashEnabled` | `false` | 插件页面 | 命令审批总开关 |
+| `editTools` | `['write','edit']` | profile 文件 | 被拦截的写类工具名 |
+| `editMinDiffLines` | `0` | profile 文件 | 改动达到至少这么多行才询问 |
+| `editIncludeCreate` | `true` | profile 文件 | 新建文件是否询问 |
+| `editIncludeDelete` | `true` | profile 文件 | 清空 / 置空文件是否询问 |
+| `bashTools` | `['bash']` | profile 文件 | 被拦截的命令类工具名 |
+| `bashAllow` | `[]` | profile 文件 | 始终放行的命令前缀（空白归一化） |
 
-Only the two master switches are live fields, which is exactly what makes them the only ones the Plugins panel shows and the only ones a settings write may address: they take effect immediately, without a restart. Everything else is ordinary configuration read when the entry loads, so it lives in the profile file.
+`0.7.0` 起不再提供 `/approval-edit`、`/approval-bash` 命令——请使用插件页面的开关。
 
-A switch moved back to its schema default is **cleared** rather than pinned, so the profile patch keeps only what you actually changed and a later default change still reaches you.
-
-`str_replace_editor` is not intercepted by default — it stopped being a default DSH tool in 0.1.3. The guard branches for it are still shipped and tested; add `str_replace_editor` to `editTools` to gate it.
-
-> **Upgrading from `dsh-edit-approval` 0.3.x.** The `edit-approval` and `bash-approval` settings namespaces are gone, and their keys are renamed to the flat fields above. DSH's settings service imports a legacy `settings.yaml` section into the entry of the **same name**, and neither old name is a profile entry id, so those sections do **not** migrate. Restate `bashEnabled: true` in the profile patch (or flip the switch once) to keep a prior command-approval preference.
-
-## What it deliberately does NOT do
-
-- **Escape or expand sandboxing** — it never changes the sandbox mode or grants access; escalation calls pass through to the sandbox's own approval.
-- **Intercept inside commands** — file edits performed *inside* a `bash` command are not edit-gated (they are covered by command approval, when enabled).
-- **Partial application** — the diff is a read-only preview (`+` / `-` line markers); "apply only some lines" is not supported.
-- **Ask about calls the tool itself would fail on** — e.g. `str_replace_editor create` against an existing file, a non-unique or missing `old_str` / `old_string`; they pass through for the tool to report. An empty `old_string` `edit` preview deviates from the tool (treated as not-found) — safe, it never falsely blocks.
-- **Keyboard shortcuts** (Enter to approve / Esc to reject) — split into the dedicated [dsh-approval-hotkeys](https://github.com/SiriLee/dsh-approval-hotkeys) plugin.
-- **Post-edit review / rollback** — covered by the community [dsh-change-review](https://github.com/cirelir/dsh-change-review).
-- **Permission-tier extensions** — covered by the community [dsh-auto-approval-plugin](https://github.com/StyxNether/dsh-auto-approval-plugin).
-
-## Compatibility
-
-- Node.js `^24.22.3 || >=26.13.1` — the floor DSH `0.3.0` itself requires.
-- DeepSeek Harness web profile (`dsh --profile web`); `@deepseek-ai/*` packages are resolved by the harness at runtime, never fetched by this package.
-- **The DSH `0.3` line only** — verified against `0.3.0-rc.1`, the version this release pins in `devDependencies`. The boundary is declared twice, as the same bounded range: once per `@deepseek-ai/dsh-*` peer and once in `engines.dsh = "^0.3.0-rc.1"`. That second copy matters — since DSH 0.2.2 the startup gate reads an own `engines.dsh` **alone** and ignores every peer, so a bare `>=` floor there would have admitted `0.4.0` and everything above it. The plugin tracks one line at a time: `0.3.0-rc.1` and later `0.3.x` releases are admitted, while `0.3.0-alpha.1`, the whole `0.2` line and `0.4.0` are skipped at startup with a diagnostic instead of loading the bundle into a half-broken state.
-- React 19. The client half is a browser bundle whose React/JSX runtime comes from the harness's shared module table (`0.3.0` moved it to the `ui-react` row); the plugin ships no React copy.
-- `node scripts/check-dsh-version.mjs` watches the release cadence: it verifies the declaration is internally consistent (one tuple across every harness peer, engine floor in sync) and reports when DSH publishes above the declared window.
-- **Why one line.** DSH 0.1.7 replaced the settings-namespace registry this plugin used for both features with one live `Config` per profile entry, and removed the browser `dsh-client-runtime` package and the `settingsScope` service. There is no 1:1 successor for the old model, so keeping an older line as well would mean maintaining two settings models, two client write paths and two session-read shapes. The full seam-by-seam record — including which failures were silent and the `0.2 → 0.3` delta — is in [docs/compat/0.3.0-audit.md](docs/compat/0.3.0-audit.md).
-- The registered tool name is `str_replace_editor` (underscores), distinct from the npm package name `@deepseek-ai/dsh-tool-str-replace-editor`.
-
-> [!WARNING]
-> This project and DSH are both in developer preview. Pin exact versions in
-> reproducible environments and review the behavior notes above.
-
-## Security
-
-The plugin reads the target file only to compute the edit preview (at the `tools/pre-execute` interception point); the command gate touches no files at all. It never writes files itself — the tool body performs the write only after you approve. It makes no network requests and accesses no credentials.
-
-## Development
+## 开发
 
 ```sh
-npm install            # devDeps (harness packages pinned exactly to the target line)
-npm run typecheck      # tsc on both surfaces, against the real DSH types
-npm test               # vitest: diff / guards / config / integration / client / package-layout
-npm run build          # scripts/build.mjs: declarations + both bundles + smoke checks
-npm run verify:host    # drive the BUILT host artifact on a real cordis Context
-npm run check          # typecheck + tests + build + verify:host + npm pack --dry-run
+npm install
+npm run typecheck
+npm test          # vitest：diff / guards / config / integration / client
+npm run build     # scripts/build.mjs：lib/index.js + lib/client.js + .d.ts
+npm run check     # typecheck + test + build
 ```
 
-`prepare` runs the build, so git installs and `npm pack` / `npm publish` always produce a complete `lib/` (with `.d.ts`) and the `LICENSE`.
+发布走 `.github/workflows/publish.yml`（npm Trusted Publishing，推送 `v<version>` tag 触发）。
 
-Two of those steps exist because the two failure modes that cost this plugin an entire DSH line were both **silent**:
-
-- The build refuses to ship on its own smoke checks. The client bundle may inline **no `node_modules` input at all** (checked through esbuild's metafile), so a platform module missing from the externals list fails the build instead of quietly embedding a second copy of React; and neither bundle may reference a package the target line removed.
-- `verify:host` anchors its settings double to the **real** `SettingsForms.prototype` in both directions. The previous double implemented exactly one method — `settings.register`, the one method 0.1.7 deleted — so the suite agreed with the plugin and with nothing real, and stayed green through the very break it existed to catch.
-
-## Release
-
-Releases go out through GitHub Actions Trusted Publishing (OIDC, no stored `NPM_TOKEN`). See [docs/npm-trusted-publishing-guide.md](docs/npm-trusted-publishing-guide.md).
-
-```sh
-npm version patch && git push origin main --tags   # triggers .github/workflows/publish.yml
-```
-
-The workflow verifies the tag matches `package.json`, runs typecheck + tests + a full build + artifact verification, publishes with Sigstore provenance, and creates a GitHub Release. CI (`.github/workflows/ci.yml`) runs the same checks on every push / PR. The publish step is idempotent — a version already on npm is skipped.
-
-## License
+## 许可
 
 [MIT](LICENSE)

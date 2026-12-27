@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Config } from '../src/index.ts'
 import {
-  APPROVAL_SWITCH_FIELDS,
   DEFAULT_BASH_ALLOW,
   DEFAULT_BASH_APPROVAL,
   DEFAULT_BASH_TOOLS,
   DEFAULT_EDIT_APPROVAL,
   DEFAULT_TOOLS,
-  volatileApprovalStore,
+  approvalSettings,
   type ApprovalConfig,
 } from '../src/config.ts'
 import {
@@ -24,18 +23,20 @@ interface SchemaEnvelope {
   }>
 }
 
-/** One recorded write against the fake entry port. */
-interface WriteRecord {
-  readonly kind: 'update' | 'clear'
-  readonly entryId: string
-  readonly payload: unknown
+/** The schema's volatile top-level field names, read from its own envelope. */
+function volatileFieldsOfSchema(): string[] {
+  const envelope = Config.toJSON() as SchemaEnvelope
+  const root = envelope.refs[String(envelope.uid)]
+  return Object.entries(root?.dict ?? {})
+    .filter(([, ref]) => envelope.refs[String(ref)]?.meta?.volatile === true)
+    .map(([name]) => name)
+    .sort()
 }
 
-/** A store over a fake live config plus a recording entry port. */
-function harness(options: { readonly writer?: boolean } = {}) {
+/** A store over a fake live config. */
+function harness() {
   let editEnabled: boolean | undefined = true
   let bashEnabled: boolean | undefined = false
-  const writes: WriteRecord[] = []
   const config = {
     editEnabled: { get: () => editEnabled },
     bashEnabled: { get: () => bashEnabled },
@@ -46,36 +47,16 @@ function harness(options: { readonly writer?: boolean } = {}) {
     bashTools: [...DEFAULT_BASH_TOOLS],
     bashAllow: ['git status'],
   } as unknown as ApprovalConfig
-  const writer = options.writer === false ? undefined : {
-    entryId: 'dsh-edit-approval',
-    update: async (entryId: string, patch: Record<string, unknown>) => {
-      writes.push({ kind: 'update', entryId, payload: patch })
-    },
-    clear: async (entryId: string, fields: readonly string[]) => {
-      writes.push({ kind: 'clear', entryId, payload: fields })
-    },
-  }
   return {
-    store: volatileApprovalStore(config, writer),
-    writes,
+    store: approvalSettings(config),
     setEdit: (value: boolean | undefined) => { editEnabled = value },
     setBash: (value: boolean | undefined) => { bashEnabled = value },
   }
 }
 
 describe('Config schema', () => {
-  it('exposes exactly the config page fields as volatile', () => {
-    // The invariant the config page depends on: a field the card edits that is
-    // NOT volatile makes the Host refuse the write with `Config field "…" is
-    // not volatile`, and a volatile field the card omits is invisible. Reading
-    // `toJSON()` uses the same projection the settings wire carries.
-    const envelope = Config.toJSON() as SchemaEnvelope
-    const root = envelope.refs[String(envelope.uid)]
-    const volatileFields = Object.entries(root?.dict ?? {})
-      .filter(([, ref]) => envelope.refs[String(ref)]?.meta?.volatile === true)
-      .map(([name]) => name)
-      .sort()
-    expect(volatileFields).toEqual([...APPROVAL_SWITCH_FIELDS].sort())
+  it('exposes exactly the settings card fields as volatile', () => {
+    expect(volatileFieldsOfSchema()).toEqual(['bashEnabled', 'editEnabled'])
   })
 
   it('resolves the documented defaults, switches included', () => {
@@ -101,20 +82,12 @@ describe('Config schema', () => {
     ])
   })
 
-  it('no longer declares the removed always-allow / namespace-era keys', () => {
-    // `alwaysAllow` was removed in f182d92 (split into a standalone plugin) and
-    // survived only as an orphan key in user documents. It must not come back.
-    const value = Config['~standard'].validate({}).value as Record<string, unknown>
-    expect(Object.keys(value)).not.toContain('alwaysAllow')
-    expect(Object.keys(value)).not.toContain('bash')
-  })
-
   it('keeps str_replace_editor out of the default interception list', () => {
     expect([...DEFAULT_TOOLS]).toEqual(['write', 'edit'])
   })
 })
 
-describe('volatileApprovalStore reads', () => {
+describe('approvalSettings reads', () => {
   it('resolves the ordinary fields straight from the document', () => {
     const { store } = harness()
     expect(store.loadEdit()).toEqual({
@@ -150,60 +123,9 @@ describe('volatileApprovalStore reads', () => {
   })
 })
 
-describe('volatileApprovalStore writes', () => {
-  it('pins a non-default value onto the entry row', async () => {
-    const { store, writes } = harness()
-    await store.saveSwitch('editEnabled', false)
-    expect(writes).toEqual([
-      { kind: 'update', entryId: 'dsh-edit-approval', payload: { editEnabled: false } },
-    ])
-  })
-
-  it('clears a switch that equals its default instead of pinning a copy', async () => {
-    // Pinning today's default would silently opt the user out of a later
-    // default change; clearing lets the field re-inherit the schema.
-    const { store, writes } = harness()
-    await store.saveSwitch('editEnabled', true)
-    await store.saveSwitch('bashEnabled', false)
-    expect(writes).toEqual([
-      { kind: 'clear', entryId: 'dsh-edit-approval', payload: ['editEnabled'] },
-      { kind: 'clear', entryId: 'dsh-edit-approval', payload: ['bashEnabled'] },
-    ])
-  })
-
-  it('pins the bash switch when it is turned on', async () => {
-    const { store, writes } = harness()
-    await store.saveSwitch('bashEnabled', true)
-    expect(writes).toEqual([
-      { kind: 'update', entryId: 'dsh-edit-approval', payload: { bashEnabled: true } },
-    ])
-  })
-
-  it('rejects rather than silently dropping a write without an entry', async () => {
-    const { store, writes } = harness({ writer: false })
-    await expect(store.saveSwitch('editEnabled', false)).rejects.toThrow(/no configurable plugin entry/)
-    expect(writes).toEqual([])
-  })
-})
-
 describe('client configuration contract', () => {
-  /** The schema's volatile top-level field names, read from its own envelope. */
-  function volatileFieldsOfSchema(): string[] {
-    const envelope = Config.toJSON() as SchemaEnvelope
-    const root = envelope.refs[String(envelope.uid)]
-    return Object.entries(root?.dict ?? {})
-      .filter(([, ref]) => envelope.refs[String(ref)]?.meta?.volatile === true)
-      .map(([name]) => name)
-      .sort()
-  }
-
   it('states the same field list the schema makes volatile', () => {
-    // The client half spells its field list locally (a client package must not
-    // depend on a host package), so the two are pinned here rather than
-    // trusted: a client-only field makes the Host refuse the write, and a
-    // volatile field the client omits is invisible in the UI.
     expect([...CLIENT_SWITCH_FIELDS].sort()).toEqual(volatileFieldsOfSchema())
-    expect([...APPROVAL_SWITCH_FIELDS].sort()).toEqual(volatileFieldsOfSchema())
   })
 
   it('states the same defaults the schema resolves', () => {

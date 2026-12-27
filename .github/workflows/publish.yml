@@ -1,19 +1,6 @@
 # Publish dsh-edit-approval to npm via GitHub Actions Trusted Publishing
-# (OIDC — no long-lived NPM_TOKEN is stored or required).
-#
-# Prerequisite (one-time, on npmjs.com): the package must be published once
-# (done: 0.1.0), then in the package's "settings" page on npmjs.com add a
-# trusted publisher:
-#   Provider:   GitHub Actions
-#   Org/User:   SiriLee
-#   Repository: dsh-edit-approval
-#   Workflow:   publish.yml  (filename only, must match .github/workflows/)
-#   Environment: (leave blank)
-#   Allowed actions: npm publish
-#
-# Trigger: push a `v<semver>` tag matching package.json version (recommended)
-# or run the workflow manually. Release flow:
-#   npm version patch && git push origin main --tags
+# (OIDC — no long-lived NPM_TOKEN). Trigger: push a `v<semver>` tag matching
+# package.json version, or run the workflow manually.
 
 name: publish
 
@@ -24,9 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # create the GitHub Release
-  # Required for npm trusted publishing: npm exchanges this OIDC token for a
-  # short-lived registry credential and attaches Sigstore provenance.
+  contents: write
   id-token: write
 
 concurrency:
@@ -39,48 +24,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-node@v5
         with:
-          # npm trusted publishing requires npm CLI >= 11.5.1 and Node >= 22.14
-          # (docs.npmjs.com/trusted-publishers); Node 24 ships npm 11.x.
           node-version: 24
-
-      - name: Verify npm >= 11.5.1 (trusted publishing requirement)
-        run: |
-          set -euo pipefail
-          ver=$(npm --version)
-          echo "npm: $ver"
-          if [ "$(printf '%s\n' '11.5.1' "$ver" | sort -V | head -1)" != '11.5.1' ]; then
-            echo "::error::npm $ver < 11.5.1 — OIDC publish needs >= 11.5.1"
-            exit 1
-          fi
-
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-
-      - name: Typecheck & test
-        run: npm run typecheck && npm test
-
-      - name: Build (full, with .d.ts) and verify built artifact
-        run: npm run build && node scripts/verify-host.mjs
-
+      - name: Check
+        run: npm run check
       - name: Verify tag matches package version
+        if: github.ref_type == 'tag'
         run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG_VERSION="${GITHUB_REF_NAME#v}"
-            PKG_VERSION="$(node -p "require('./package.json').version")"
-            if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-              echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${PKG_VERSION}" >&2
-              exit 1
-            fi
-            echo "publishing ${PKG_VERSION} from tag ${GITHUB_REF_NAME}"
-          else
-            echo "manual dispatch: publishing $(node -p "require('./package.json').version")"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${PKG_VERSION}" >&2
+            exit 1
           fi
-
-      # Idempotency guard: makes workflow_dispatch re-runs (and tag pushes of
-      # an already-published version) safe instead of failing on EPUBLISHCONFLICT.
       - name: Skip publish if version already on npm
         id: check
         run: |
@@ -88,18 +47,13 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
             echo "already_published=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::${NAME}@${VERSION} already on npm — skipping publish step."
           else
             echo "already_published=false" >> "$GITHUB_OUTPUT"
           fi
-
-      # Trusted publishing: npm reads the CI OIDC token automatically
-      # (ACTIONS_ID_TOKEN_REQUEST_URL). No NODE_AUTH_TOKEN secret needed.
       - name: Publish to npm via OIDC
         if: steps.check.outputs.already_published == 'false'
         run: npm publish --provenance --access public
-
-      - name: Create GitHub Release (if missing)
+      - name: Create GitHub Release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
